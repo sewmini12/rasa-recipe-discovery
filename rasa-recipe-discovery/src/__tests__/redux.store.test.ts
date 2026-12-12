@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { authApi, mealDbApi } from '../api';
+import { ApiError, authApi, mealDbApi } from '../api';
 import {
   authReducer,
   loginUser,
@@ -272,6 +272,56 @@ describe('Redux store integration (auth, favourites, connectivity, offline recip
       loadRecipeDetail({ recipeId: 'unknown-999' }),
     );
     expect(uncachedResult.meta.requestStatus).toBe('rejected');
+  });
+
+  it('transitions to failed on empty-cache Discover network error and recovers on forced retry', async () => {
+    const store = createTestStore();
+
+    expect(store.getState().recipes.discoverItems).toEqual([]);
+    expect(store.getState().recipes.discoverStatus).toBe('idle');
+
+    (mealDbApi.fetchDiscoverMeals as jest.Mock).mockRejectedValueOnce(
+      new ApiError(
+        'NETWORK_ERROR',
+        'Unable to reach the server. Check your internet connection.',
+      ),
+    );
+
+    const failedResult = await store.dispatch(loadDiscoverRecipes());
+
+    expect(failedResult.meta.requestStatus).toBe('rejected');
+    expect(store.getState().recipes.discoverStatus).toBe('failed');
+    expect(store.getState().recipes.discoverError).toBe(
+      'Unable to reach the server. Check your internet connection.',
+    );
+    expect(store.getState().recipes.discoverItems).toHaveLength(0);
+
+    const recoveredSummary: RecipeSummary = {
+      id: mockDetail.id,
+      title: mockDetail.title,
+      thumbnailUrl: mockDetail.thumbnailUrl,
+      category: mockDetail.category,
+      area: mockDetail.area,
+      tags: mockDetail.tags,
+    };
+
+    (mealDbApi.fetchDiscoverMeals as jest.Mock).mockResolvedValueOnce({
+      summaries: [recoveredSummary],
+      details: [mockDetail],
+    });
+
+    const retryResult = await store.dispatch(
+      loadDiscoverRecipes({ force: true }),
+    );
+
+    expect(retryResult.meta.requestStatus).toBe('fulfilled');
+    expect(store.getState().recipes.discoverStatus).toBe('succeeded');
+    expect(store.getState().recipes.discoverError).toBeNull();
+    expect(store.getState().recipes.discoverItems).toEqual([recoveredSummary]);
+    expect(store.getState().recipes.detailsById[mockDetail.id]?.title).toBe(
+      mockDetail.title,
+    );
+    expect(mealDbApi.fetchDiscoverMeals).toHaveBeenCalledTimes(2);
   });
 
   it('memoizes selectWeeknightRecipes and recomputes only when discoverItems changes', async () => {
