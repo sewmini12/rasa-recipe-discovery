@@ -74,7 +74,7 @@ rasa-recipe-discovery/
 ├── eslint.config.js              # Expo SDK 58 flat ESLint configuration
 ├── jest.config.js                # jest-expo test & coverage configuration
 ├── src/
-│   ├── __tests__/                # Automated Jest test suites (4 suites, 26 tests)
+│   ├── __tests__/                # Automated Jest test suites (4 suites, 31 tests)
 │   ├── api/
 │   │   ├── client/               # Typed fetch HTTP client (timeout + normalized ApiError)
 │   │   ├── auth/                 # DummyJSON auth API client with Zod response checks
@@ -102,6 +102,38 @@ rasa-recipe-discovery/
 │   ├── types/                    # Shared strict TypeScript domain & DTO interfaces
 │   └── utils/                    # Storage key constants & recipe formatting/step-parsing helpers
 ```
+
+---
+
+## State Management & Key Decisions
+
+Rasa uses **Redux Toolkit** with **`createAsyncThunk`** configured in a single typed store (`src/store/index.ts`). All screens access state and dispatch actions through typed hooks (`useAppSelector` and `useAppDispatch` in `src/store/hooks.ts`).
+
+### Why Redux Toolkit?
+- **Shared cross-screen state:** Authentication status, loaded recipes, saved favourites, and live network connectivity are read and updated across 13 screens (for example, toggling a favourite on `RecipeDetailsScreen` immediately updates `DiscoverScreen`, `SearchResultsScreen`, `SavedScreen`, and `ProfileScreen`).
+- **Predictable updates:** Centralizing state transitions in Redux reducers prevents inconsistent UI states between tabs and avoids deeply nested prop drilling or Context re-render cascades.
+- **Modular feature slices:** Splitting the store into feature-focused slices (`auth`, `recipes`, `favourites`, `connectivity`) keeps domain logic, thunks, and selectors organized and maintainable.
+
+### Why `createAsyncThunk`?
+- **Two distinct APIs with custom persistence:** Rasa coordinates DummyJSON authentication endpoints (paired with **Expo SecureStore** for JWTs) alongside TheMealDB recipe endpoints (paired with **AsyncStorage** for offline caches and favourites).
+- **Custom offline-first orchestration:** Thunks give direct, explicit control over reading AsyncStorage fallbacks when offline, preserving previously cached recipes when an online refresh fails, and triggering a silent background Discover refresh when NetInfo detects reconnection.
+- **Comparison with alternatives:** While RTK Query and Redux-Saga can also support caching and side effects, RTK Query is primarily designed around server-cache synchronization with normalized endpoint caches, and Redux-Saga introduces generator-based boilerplate that is heavier than needed for this project's scope. `createAsyncThunk` keeps the async logic straightforward, strictly typed in TypeScript, and easy to trace alongside custom SecureStore and AsyncStorage adapters.
+
+### Redux Slices
+
+| Slice | Responsibilities & Key State | Screen Access |
+| --- | --- | --- |
+| **`auth`** | Manages `user`, `isAuthenticated`, `isRestoring`, `loginStatus`, `registerStatus`, `lastRegisteredUser`, and `error`. Handles login, simulated registration, startup session restoration, token refresh, and logout. | `RootNavigator` (protected route gate), `LoginScreen`, `RegisterScreen`, `DiscoverScreen`, `ProfileScreen` |
+| **`recipes`** | Stores `discoverItems`, `lastSyncedAt`, `isFromCache`, `searchQuery`, `searchResults`, active category/area filters, `detailsById` (keyed by recipe ID), `categories`, and `areas`, each with dedicated loading and error fields. | `DiscoverScreen`, `ExploreScreen`, `SearchResultsScreen`, `FilterRecipesScreen`, `RecipeDetailsScreen`, `CookingModeScreen`, `ProfileScreen` |
+| **`favourites`** | Stores persisted saved recipes (`byId`, `ids` ordered newest-first by `savedAt`, `hydrated`, and `lastRemoved` for inline undo). | `DiscoverScreen`, `SearchResultsScreen`, `RecipeDetailsScreen`, `CookingModeScreen`, `SavedScreen`, `ProfileScreen` |
+| **`connectivity`** | Tracks live NetInfo status (`isConnected`, `isInternetReachable`, `isOnline`, `initialized`, `wasOffline`, `showBackOnlineBanner`, `lastChangedAt`). | All main screens (for `OfflineBanner` and offline controls) plus recipe/network thunks |
+
+Derived list selectors (`selectWeeknightRecipes` and `selectFavouritesList`) are memoized using `createSelector` so repeated selector calls with unchanged inputs return stable array references and avoid unnecessary re-renders.
+
+### Asynchronous State Handling
+- **Lifecycle states:** Each `createAsyncThunk` dispatches `pending`, `fulfilled`, and `rejected` actions handled in slice `extraReducers`, updating `LoadingStatus` (`idle` | `loading` | `succeeded` | `failed`) and preserving cached items when a refresh fails.
+- **Error propagation:** Thunks catch network, timeout, and API errors, normalize them via `getErrorMessage`, and return user-facing messages through `rejectWithValue` without exposing tokens or passwords.
+- **Duplicate-request prevention:** `loadDiscoverRecipes`, `loadRecipeDetail`, and `loadRecipeTaxonomy` use `createAsyncThunk`'s `condition` option to skip redundant concurrent fetches unless `force: true` is explicitly passed, and `startNetworkMonitoring` uses a module-level singleton guard to avoid duplicate NetInfo listeners.
 
 ---
 
@@ -187,7 +219,7 @@ npm run typecheck
 
 ## Testing
 
-Rasa includes **4 Jest test suites** with **26 passing tests** (zero live external network calls):
+Rasa includes **4 Jest test suites** with **31 passing tests** (zero live external network calls):
 
 | Test Suite | Focus |
 | --- | --- |
