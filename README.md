@@ -164,7 +164,7 @@ Derived list selectors (`selectWeeknightRecipes` and `selectFavouritesList`) are
 ```bash
 # 1. Clone the repository
 git clone https://github.com/sewmini12/rasa-recipe-discovery.git
-cd rasa-recipe-discovery/rasa-recipe-discovery
+cd rasa-recipe-discovery
 
 # 2. Install dependencies
 npm install
