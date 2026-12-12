@@ -157,8 +157,52 @@ describe('TheMealDB mapper and recipe utilities', () => {
       expect(steps[2]?.stepNumber).toBe(3);
     });
 
-    it('returns an empty array for blank instructions', () => {
+    it('drops standalone numeric and STEP header lines while preserving valid instructions', () => {
+      const raw =
+        '1\r\nPut to one side.\r\n\r\n2\r\nMix the batter before given it another good mix.\r\nSTEP 3\nBake until golden.\n4.\nServe warm.';
+
+      const steps = parseInstructionsToSteps(raw);
+      expect(steps).toEqual([
+        { stepNumber: 1, instruction: 'Put to one side.' },
+        {
+          stepNumber: 2,
+          instruction: 'Mix the batter before given it another good mix.',
+        },
+        { stepNumber: 3, instruction: 'Bake until golden.' },
+        { stepNumber: 4, instruction: 'Serve warm.' },
+      ]);
+    });
+
+    it('strips inline numbered prefixes without stripping legitimate quantity-led instructions', () => {
+      const raw =
+        '1. Preheat the oven.\n2) Whisk the eggs.\nStep 3: Fold in the flour.\n200g butter should be melted gently.';
+
+      const steps = parseInstructionsToSteps(raw);
+      expect(steps).toEqual([
+        { stepNumber: 1, instruction: 'Preheat the oven.' },
+        { stepNumber: 2, instruction: 'Whisk the eggs.' },
+        { stepNumber: 3, instruction: 'Fold in the flour.' },
+        {
+          stepNumber: 4,
+          instruction: '200g butter should be melted gently.',
+        },
+      ]);
+    });
+
+    it('handles multiple paragraphs and valid short instructions cleanly', () => {
+      const raw = 'Rinse rice.\n\nSimmer covered for 15 minutes.\n\nFluff and serve.';
+      const steps = parseInstructionsToSteps(raw);
+      expect(steps).toEqual([
+        { stepNumber: 1, instruction: 'Rinse rice.' },
+        { stepNumber: 2, instruction: 'Simmer covered for 15 minutes.' },
+        { stepNumber: 3, instruction: 'Fluff and serve.' },
+      ]);
+    });
+
+    it('returns an empty array for blank or number-only instructions', () => {
+      expect(parseInstructionsToSteps('')).toEqual([]);
       expect(parseInstructionsToSteps('   ')).toEqual([]);
+      expect(parseInstructionsToSteps('1\n2\n3.\nSTEP 4')).toEqual([]);
     });
   });
 });

@@ -93,10 +93,13 @@ export function CookingModeScreen({
     );
   }
 
+  const parsedSteps = detail
+    ? parseInstructionsToSteps(detail.instructions)
+    : [];
   const steps = detail
-    ? detail.steps.length > 0
-      ? detail.steps
-      : parseInstructionsToSteps(detail.instructions)
+    ? parsedSteps.length > 0
+      ? parsedSteps
+      : detail.steps
     : [];
 
   if (!detail || steps.length === 0) {
@@ -338,7 +341,7 @@ export function CookingModeScreen({
             {`STEP ${clampedIndex + 1} OF ${steps.length}`}
           </Text>
 
-          <Text style={styles.stepHeading}>{`Step ${currentStep.stepNumber}.`}</Text>
+          <Text style={styles.stepHeading}>{`Step ${currentStep.stepNumber}`}</Text>
 
           <Text style={styles.stepBody} testID="cooking-step-instruction">
             {currentStep.instruction}

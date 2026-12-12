@@ -23,6 +23,7 @@ import {
   loadDiscoverRecipes,
   loadRecipeDetail,
   recipesReducer,
+  selectWeeknightRecipes,
 } from '../features/recipes';
 import { asyncCacheStorage, secureAuthStorage } from '../services';
 import type { FavouriteRecipe, RecipeDetail, RecipeSummary, User } from '../types';
@@ -271,5 +272,71 @@ describe('Redux store integration (auth, favourites, connectivity, offline recip
       loadRecipeDetail({ recipeId: 'unknown-999' }),
     );
     expect(uncachedResult.meta.requestStatus).toBe('rejected');
+  });
+
+  it('memoizes selectWeeknightRecipes and recomputes only when discoverItems changes', async () => {
+    const store = createTestStore();
+
+    const firstSummary: RecipeSummary = {
+      id: '101',
+      title: 'Featured Salmon',
+      thumbnailUrl: 'https://example.com/101.jpg',
+      category: 'Seafood',
+      area: 'British',
+      tags: [],
+    };
+    const secondSummary: RecipeSummary = {
+      id: '102',
+      title: 'Basil Pesto Pasta',
+      thumbnailUrl: 'https://example.com/102.jpg',
+      category: 'Pasta',
+      area: 'Italian',
+      tags: [],
+    };
+    const thirdSummary: RecipeSummary = {
+      id: '103',
+      title: 'Crispy Chickpea Bowl',
+      thumbnailUrl: 'https://example.com/103.jpg',
+      category: 'Vegetarian',
+      area: 'Greek',
+      tags: [],
+    };
+
+    (mealDbApi.fetchDiscoverMeals as jest.Mock).mockResolvedValueOnce({
+      summaries: [firstSummary, secondSummary, thirdSummary],
+      details: [],
+    });
+
+    await store.dispatch(loadDiscoverRecipes());
+
+    const state1 = store.getState();
+    const weeknight1 = selectWeeknightRecipes(state1);
+    const weeknight2 = selectWeeknightRecipes(state1);
+
+    // Excludes featured recipe at index 0 and preserves exact order
+    expect(weeknight1).toEqual([secondSummary, thirdSummary]);
+    // Same input state returns the exact same memoized array reference
+    expect(weeknight2).toBe(weeknight1);
+
+    // Unrelated state change (connectivity) still returns the same reference
+    store.dispatch(
+      setNetworkSnapshot({
+        isConnected: false,
+        isInternetReachable: false,
+        isOnline: false,
+      }),
+    );
+    expect(selectWeeknightRecipes(store.getState())).toBe(weeknight1);
+
+    // Updating discoverItems recomputes and returns a new array
+    (mealDbApi.fetchDiscoverMeals as jest.Mock).mockResolvedValueOnce({
+      summaries: [firstSummary, thirdSummary],
+      details: [],
+    });
+    await store.dispatch(loadDiscoverRecipes({ force: true }));
+
+    const weeknightUpdated = selectWeeknightRecipes(store.getState());
+    expect(weeknightUpdated).not.toBe(weeknight1);
+    expect(weeknightUpdated).toEqual([thirdSummary]);
   });
 });

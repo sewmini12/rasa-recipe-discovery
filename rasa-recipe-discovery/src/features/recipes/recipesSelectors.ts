@@ -1,12 +1,15 @@
+import { createSelector } from '@reduxjs/toolkit';
 import type { RootState } from '../../store';
-import type { LoadingStatus, RecipeDetail } from '../../types';
+import type { LoadingStatus, RecipeDetail, RecipeSummary } from '../../types';
 
 export const selectDiscoverRecipes = (state: RootState) =>
   state.recipes.discoverItems;
 export const selectFeaturedRecipe = (state: RootState) =>
   state.recipes.discoverItems[0] ?? null;
-export const selectWeeknightRecipes = (state: RootState) =>
-  state.recipes.discoverItems.slice(1);
+export const selectWeeknightRecipes = createSelector(
+  [selectDiscoverRecipes],
+  (discoverItems): readonly RecipeSummary[] => discoverItems.slice(1),
+);
 export const selectDiscoverStatus = (state: RootState) =>
   state.recipes.discoverStatus;
 export const selectDiscoverError = (state: RootState) =>

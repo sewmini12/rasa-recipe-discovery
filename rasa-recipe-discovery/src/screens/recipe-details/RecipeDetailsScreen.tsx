@@ -182,10 +182,8 @@ export function RecipeDetailsScreen({
     );
   }
 
-  const steps =
-    detail.steps.length > 0
-      ? detail.steps
-      : parseInstructionsToSteps(detail.instructions);
+  const parsedSteps = parseInstructionsToSteps(detail.instructions);
+  const steps = parsedSteps.length > 0 ? parsedSteps : detail.steps;
 
   const handleToggleFavourite = () => {
     void dispatch(toggleFavourite(detail));
@@ -330,7 +328,7 @@ export function RecipeDetailsScreen({
                 {steps.map((step) => (
                   <View key={step.stepNumber} style={styles.directionItem}>
                     <Text style={styles.stepTitle}>
-                      {`${String(step.stepNumber).padStart(2, '0')}  Step ${step.stepNumber}`}
+                      {`Step ${step.stepNumber}`}
                     </Text>
                     <Text style={styles.stepInstruction}>
                       {step.instruction}
